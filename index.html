@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Excel Correlation Matrix Calculator</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS for reading Excel files locally -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* Custom scrollbar for the table container to maintain aesthetics */
+        .table-container::-webkit-scrollbar {
+            height: 12px;
+            width: 12px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #dbeafe; /* Light blue track */
+            border-radius: 8px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #93c5fd; /* Slightly darker blue thumb */
+            border-radius: 8px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #60a5fa;
+        }
+        /* Make table headers sticky */
+        th.sticky-col {
+            position: sticky;
+            left: 0;
+            background-color: #eff6ff;
+            z-index: 10;
+        }
+        /* Handle RTL sticky column correctly */
+        [dir="rtl"] th.sticky-col {
+            left: auto;
+            right: 0;
+        }
+    </style>
+</head>
+<body class="bg-blue-100 min-h-screen flex flex-col font-sans text-gray-800 transition-all duration-300">
+
+    <!-- Main Content Area -->
+    <main class="flex-grow flex flex-col items-center p-6 w-full max-w-7xl mx-auto">
+        
+        <!-- Top Action Bar -->
+        <div class="w-full flex justify-end items-center gap-4 mb-2">
+            <!-- View Template Button -->
+            <button onclick="openTemplateModal()" class="bg-blue-500 hover:bg-blue-600 text-white font-light py-2 px-6 rounded-full shadow-md hover:scale-105 transition-all duration-200 flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                <span id="btnTemplateText">View Excel Template</span>
+            </button>
+            
+            <!-- Language Switch -->
+            <button onclick="toggleLanguage()" class="bg-blue-600 hover:bg-blue-700 text-white font-light py-2 px-6 rounded-full shadow-md hover:scale-105 transition-all duration-200 flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"></path></svg>
+                <span id="langSwitchText">عربي</span>
+            </button>
+        </div>
+
+        <!-- Thin, elegant title -->
+        <h1 id="pageTitle" class="text-4xl font-light text-blue-900 mb-8 text-center transition-opacity duration-300">
+            Multivariate Correlation Matrix Calculator
+        </h1>
+
+        <!-- File Upload Section -->
+        <div class="w-full bg-white rounded-2xl shadow-lg p-8 mb-8 border border-blue-200">
+            <h2 id="step1Title" class="text-2xl font-light text-blue-800 mb-4 text-center">Step 1: Upload Your Excel or CSV File</h2>
+            <div class="flex flex-col items-center justify-center w-full">
+                <label for="fileInput" class="flex flex-col items-center justify-center w-full h-48 border-2 border-blue-300 border-dashed rounded-xl cursor-pointer bg-blue-50 hover:bg-blue-100 transition-colors duration-300">
+                    <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                        <svg class="w-12 h-12 mb-3 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                        <p class="mb-2 text-xl font-light text-blue-700">
+                            <span id="uploadClickText" class="font-semibold">Click to upload</span> 
+                            <span id="uploadDragText">or drag and drop</span>
+                        </p>
+                        <p id="uploadSubText" class="text-sm font-light text-blue-500">.XLSX, .XLS, or .CSV (File stays on your computer)</p>
+                    </div>
+                    <input id="fileInput" type="file" class="hidden" accept=".xlsx, .xls, .csv" onchange="handleFileSelection(event)" />
+                </label>
+                <div id="fileStatus" class="mt-4 text-lg font-light text-blue-800 hidden flex gap-2">
+                    <span id="selectedFileLabel">Selected File:</span> <span id="fileName" class="font-semibold text-blue-900"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex gap-6 mb-8 w-full justify-center">
+            <!-- Green Execute Button -->
+            <button id="calcBtn" onclick="calculateCorrelation()" class="bg-green-500 hover:bg-green-600 text-white text-2xl font-light py-4 px-10 rounded-xl shadow-md hover:scale-105 transition-transform duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100" disabled>
+                Calculate Correlation
+            </button>
+            
+            <!-- Red Cancel/Clear Button -->
+            <button id="btnClear" onclick="clearData()" class="bg-red-500 hover:bg-red-600 text-white text-2xl font-light py-4 px-10 rounded-xl shadow-md hover:scale-105 transition-transform duration-200">
+                Clear Data
+            </button>
+        </div>
+
+        <!-- Results Area -->
+        <div id="resultsArea" class="w-full bg-white rounded-2xl shadow-lg p-8 border border-blue-200 hidden flex-col">
+            <h2 id="resTitle" class="text-3xl font-light text-blue-900 mb-6 text-center">Correlation Matrix</h2>
+            <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                <p id="resSub" class="font-light text-gray-600 text-lg">Values range from -1 (Strong Negative) to +1 (Strong Positive).</p>
+                <div class="flex gap-4 items-center text-sm font-light">
+                    <div class="flex items-center gap-1"><span class="w-4 h-4 rounded bg-red-500/70"></span> <span id="legNeg">Negative</span></div>
+                    <div class="flex items-center gap-1"><span class="w-4 h-4 rounded bg-white border border-gray-300"></span> <span id="legNeu">Neutral</span></div>
+                    <div class="flex items-center gap-1"><span class="w-4 h-4 rounded bg-green-500/70"></span> <span id="legPos">Positive</span></div>
+                </div>
+            </div>
+            
+            <div class="table-container overflow-x-auto overflow-y-auto max-h-[600px] border border-blue-100 rounded-lg">
+                <table class="w-full text-center border-collapse" id="matrixTable">
+                    <!-- Table content generated dynamically -->
+                </table>
+            </div>
+
+            <!-- Significance Legend -->
+            <div class="mt-4 text-start w-full text-blue-900 font-light text-base bg-blue-50 p-4 rounded-lg border border-blue-100">
+                <p id="sig01Text"><strong>**</strong> significant at the (0.01) level</p>
+                <p id="sig05Text"><strong>*</strong> significant at the (0.05) level</p>
+            </div>
+
+            <!-- New Action Buttons for Results -->
+            <div class="flex gap-6 w-full justify-center mt-6">
+                <button id="btnCopy" onclick="copyTable(this)" class="bg-purple-500 hover:bg-purple-600 text-white text-xl font-light py-3 px-8 rounded-xl shadow-md hover:scale-105 transition-transform duration-200">
+                    Copy Table (Formatted)
+                </button>
+                <button id="btnExport" onclick="exportToExcel(this)" class="bg-teal-500 hover:bg-teal-600 text-white text-xl font-light py-3 px-8 rounded-xl shadow-md hover:scale-105 transition-transform duration-200">
+                    Export to Excel
+                </button>
+            </div>
+        </div>
+
+        <!-- Template Modal Overlay -->
+        <div id="templateModal" class="fixed inset-0 z-50 hidden bg-blue-900/40 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity duration-300">
+            <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-2xl w-full border border-blue-200 transform transition-all">
+                <h2 id="modalTitle" class="text-3xl font-light text-blue-900 mb-4 text-center">Expected Excel Format</h2>
+                <p id="modalDesc" class="text-lg font-light text-gray-700 mb-6 text-center">
+                    Ensure your file has headers in the first row and numerical data in the columns. Non-numeric columns are automatically ignored.
+                </p>
+                
+                <div class="overflow-x-auto border border-blue-100 rounded-lg mb-8" dir="ltr">
+                    <table class="w-full text-center border-collapse">
+                        <thead class="bg-blue-50">
+                            <tr>
+                                <th class="p-3 border border-blue-200 font-semibold text-blue-900">ID / Name</th>
+                                <th class="p-3 border border-blue-200 font-semibold text-blue-900 bg-green-100">Variable X</th>
+                                <th class="p-3 border border-blue-200 font-semibold text-blue-900 bg-green-100">Variable Y</th>
+                                <th class="p-3 border border-blue-200 font-semibold text-blue-900 bg-green-100">Variable Z</th>
+                            </tr>
+                        </thead>
+                        <tbody class="font-light text-gray-700">
+                            <tr>
+                                <td class="p-3 border border-blue-200">Case 1</td>
+                                <td class="p-3 border border-blue-200 bg-green-50">85</td>
+                                <td class="p-3 border border-blue-200 bg-green-50">92</td>
+                                <td class="p-3 border border-blue-200 bg-green-50">78</td>
+                            </tr>
+                            <tr>
+                                <td class="p-3 border border-blue-200">Case 2</td>
+                                <td class="p-3 border border-blue-200 bg-green-50">70</td>
+                                <td class="p-3 border border-blue-200 bg-green-50">65</td>
+                                <td class="p-3 border border-blue-200 bg-green-50">80</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="flex justify-center">
+                    <!-- Required Red Close Button -->
+                    <button id="btnCloseModal" onclick="closeTemplateModal()" class="bg-red-500 hover:bg-red-600 text-white text-xl font-light py-3 px-10 rounded-xl shadow-md hover:scale-105 transition-transform duration-200">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer specific to user request -->
+    <footer class="w-full p-4 bg-blue-200 text-center text-blue-900 border-t border-blue-300 mt-auto">
+        <p id="footerText" class="text-lg font-light tracking-wide">
+            All rights are reserved to Dr. Mazen Badawy – Doctorate of English Teaching & Testing
+        </p>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        let globalExcelData = [];
+        let currentLang = 'en';
+
+        // Translation Dictionary
+        const translations = {
+            en: {
+                title: "Multivariate Correlation Matrix Calculator",
+                step1: "Step 1: Upload Your Excel or CSV File",
+                uploadClick: "Click to upload",
+                uploadDrag: " or drag and drop",
+                uploadSub: ".XLSX, .XLS, or .CSV (File stays on your computer)",
+                selectedFile: "Selected File: ",
+                btnCalc: "Calculate Correlation",
+                btnReading: "Reading File...",
+                btnClear: "Clear Data",
+                resTitle: "Correlation Matrix",
+                resSub: "Values range from -1 (Strong Negative) to +1 (Strong Positive).",
+                legNeg: "Negative",
+                legNeu: "Neutral",
+                legPos: "Positive",
+                sig01: "** significant at the (0.01) level",
+                sig05: "* significant at the (0.05) level",
+                btnCopy: "Copy Table (Formatted)",
+                btnCopied: "Copied!",
+                btnExport: "Export to Excel",
+                btnExported: "Exported!",
+                footer: "All rights are reserved to Dr. Mazen Badawy – Doctorate of English Teaching & Testing",
+                alertRows: "The file doesn't contain enough data rows.",
+                alertError: "Error reading the file. Please ensure it's a valid Excel or CSV file.",
+                alertCols: "Could not find at least two columns with numerical data to compare.",
+                btnTemplate: "View Excel Template",
+                modalTitle: "Expected Excel Format",
+                modalDesc: "Ensure your file has headers in the first row and numerical data in the columns. Non-numeric columns are automatically ignored.",
+                btnClose: "Close"
+            },
+            ar: {
+                title: "حاسبة مصفوفة الارتباط متعددة المتغيرات",
+                step1: "الخطوة الأولى: ارفع ملف Excel أو CSV الخاص بك",
+                uploadClick: "انقر للرفع",
+                uploadDrag: " أو اسحب وأفلت",
+                uploadSub: ".XLSX, .XLS, أو .CSV (يبقى الملف على جهازك)",
+                selectedFile: "الملف المحدد:",
+                btnCalc: "حساب الارتباط",
+                btnReading: "جاري قراءة الملف...",
+                btnClear: "مسح البيانات",
+                resTitle: "مصفوفة الارتباط",
+                resSub: "تتراوح القيم من -1 (ارتباط عكسي قوي) إلى +1 (ارتباط طردي قوي).",
+                legNeg: "سلبي",
+                legNeu: "محايد",
+                legPos: "إيجابي",
+                sig01: "** ذو دلالة إحصائية عند مستوى (0.01)",
+                sig05: "* ذو دلالة إحصائية عند مستوى (0.05)",
+                btnCopy: "نسخ الجدول (منسق)",
+                btnCopied: "تم النسخ!",
+                btnExport: "تصدير إلى Excel",
+                btnExported: "تم التصدير!",
+                footer: "جميع الحقوق محفوظة للدكتور مازن بدوي – دكتوراه في تدريس واختبار اللغة الإنجليزية",
+                alertRows: "لا يحتوي الملف على صفوف بيانات كافية.",
+                alertError: "خطأ في قراءة الملف. يرجى التأكد من أنه ملف Excel أو CSV صالح.",
+                alertCols: "لم يتم العثور على عمودين على الأقل يحتويان على بيانات رقمية للمقارنة.",
+                btnTemplate: "عرض قالب Excel",
+                modalTitle: "تنسيق Excel المتوقع",
+                modalDesc: "تأكد من أن ملفك يحتوي على عناوين في الصف الأول وبيانات رقمية في الأعمدة. يتم تجاهل الأعمدة غير الرقمية تلقائيًا.",
+                btnClose: "إغلاق"
+            }
+        };
+
+        // Modal Logic
+        function openTemplateModal() {
+            document.getElementById('templateModal').classList.remove('hidden');
+        }
+
+        function closeTemplateModal() {
+            document.getElementById('templateModal').classList.add('hidden');
+        }
+
+        // Language Switch Logic
+        function toggleLanguage() {
+            setLanguage(currentLang === 'en' ? 'ar' : 'en');
+        }
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang;
+            document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+            
+            // Text Replacements
+            document.getElementById('pageTitle').textContent = translations[lang].title;
+            document.getElementById('step1Title').textContent = translations[lang].step1;
+            document.getElementById('uploadClickText').textContent = translations[lang].uploadClick;
+            document.getElementById('uploadDragText').textContent = translations[lang].uploadDrag;
+            document.getElementById('uploadSubText').textContent = translations[lang].uploadSub;
+            document.getElementById('selectedFileLabel').textContent = translations[lang].selectedFile;
+            document.getElementById('btnClear').textContent = translations[lang].btnClear;
+            document.getElementById('resTitle').textContent = translations[lang].resTitle;
+            document.getElementById('resSub').textContent = translations[lang].resSub;
+            document.getElementById('legNeg').textContent = translations[lang].legNeg;
+            document.getElementById('legNeu').textContent = translations[lang].legNeu;
+            document.getElementById('legPos').textContent = translations[lang].legPos;
+            
+            // Reconstruct Asterisk Strings safely
+            let rawSig01 = translations[lang].sig01.replace(/\*\*\s*/g, '');
+            let rawSig05 = translations[lang].sig05.replace(/\*\s*/g, '');
+            document.getElementById('sig01Text').innerHTML = `<strong>**</strong> ${rawSig01}`;
+            document.getElementById('sig05Text').innerHTML = `<strong>*</strong> ${rawSig05}`;
+            
+            document.getElementById('btnCopy').textContent = translations[lang].btnCopy;
+            document.getElementById('btnExport').textContent = translations[lang].btnExport;
+            document.getElementById('footerText').textContent = translations[lang].footer;
+            document.getElementById('langSwitchText').textContent = lang === 'en' ? 'عربي' : 'English';
+            
+            // Update Modal & Template text
+            document.getElementById('btnTemplateText').textContent = translations[lang].btnTemplate;
+            document.getElementById('modalTitle').textContent = translations[lang].modalTitle;
+            document.getElementById('modalDesc').textContent = translations[lang].modalDesc;
+            document.getElementById('btnCloseModal').textContent = translations[lang].btnClose;
+            
+            // Handle dynamic button text
+            const calcBtn = document.getElementById('calcBtn');
+            if (calcBtn.textContent.includes('Reading') || calcBtn.textContent.includes('قراءة')) {
+                calcBtn.textContent = translations[lang].btnReading;
+            } else {
+                calcBtn.textContent = translations[lang].btnCalc;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // NATIVE OFFLINE STATISTICAL ENGINE (Replaces external jStat)
+        // ------------------------------------------------------------------
+        function betacf(x, a, b) {
+            let fpmin = 1e-30; let m = 1; let qab = a + b; let qap = a + 1; let qam = a - 1;
+            let c = 1; let d = 1 - qab * x / qap; let m2, aa, del, h;
+            if (Math.abs(d) < fpmin) d = fpmin;
+            d = 1 / d; h = d;
+            for (; m <= 100; m++) {
+                m2 = 2 * m;
+                aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+                d = 1 + aa * d;
+                if (Math.abs(d) < fpmin) d = fpmin;
+                c = 1 + aa / c;
+                if (Math.abs(c) < fpmin) c = fpmin;
+                d = 1 / d; h *= d * c;
+                aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+                d = 1 + aa * d;
+                if (Math.abs(d) < fpmin) d = fpmin;
+                c = 1 + aa / c;
+                if (Math.abs(c) < fpmin) c = fpmin;
+                d = 1 / d; del = d * c; h *= del;
+                if (Math.abs(del - 1) < 3e-7) break;
+            }
+            return h;
+        }
+
+        function gammaln(x) {
+            let j = 0; let cof = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+            let ser = 1.000000000190015; let xx, y, tmp;
+            tmp = (y = xx = x) + 5.5; tmp -= (xx + 0.5) * Math.log(tmp);
+            for (; j < 6; j++) ser += cof[j] / ++y;
+            return Math.log(2.5066282746310005 * ser / xx) - tmp;
+        }
+
+        function betai(x, a, b) {
+            let bt;
+            if (x === 0 || x === 1) bt = 0;
+            else bt = Math.exp(gammaln(a + b) - gammaln(a) - gammaln(b) + a * Math.log(x) + b * Math.log(1 - x));
+            if (x < (a + 1) / (a + b + 2)) return bt * betacf(x, a, b) / a;
+            return 1 - bt * betacf(1 - x, b, a) / b;
+        }
+
+        function calculatePValue(r, n) {
+            if (n <= 2) return 1;
+            if (Math.abs(r) >= 1) return 0;
+            let t = r * Math.sqrt((n - 2) / (1 - r * r));
+            let df = n - 2;
+            let x = df / (df + t * t);
+            let cdf = 1 - 0.5 * betai(x, df / 2, 0.5);
+            return 2 * (1 - cdf); // 2-tailed p-value
+        }
+        // ------------------------------------------------------------------
+
+        // Handle file selection from the input
+        function handleFileSelection(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileName').textContent = file.name;
+            document.getElementById('fileStatus').classList.remove('hidden');
+            document.getElementById('calcBtn').disabled = true;
+            document.getElementById('calcBtn').textContent = translations[currentLang].btnReading;
+            document.getElementById('resultsArea').classList.add('hidden');
+
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    globalExcelData = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+                    
+                    if (globalExcelData.length < 2) {
+                        alert(translations[currentLang].alertRows);
+                        clearData();
+                        return;
+                    }
+
+                    document.getElementById('calcBtn').disabled = false;
+                    document.getElementById('calcBtn').textContent = translations[currentLang].btnCalc;
+                } catch (error) {
+                    console.error("Error reading file:", error);
+                    alert(translations[currentLang].alertError);
+                    clearData();
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Pearson Correlation Coefficient calculation
+        function calculatePearson(x, y) {
+            let n = 0;
+            let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
+
+            for (let i = 0; i < x.length; i++) {
+                if (!isNaN(x[i]) && !isNaN(y[i]) && x[i] !== null && y[i] !== null) {
+                    sumX += x[i];
+                    sumY += y[i];
+                    sumXY += x[i] * y[i];
+                    sumX2 += x[i] * x[i];
+                    sumY2 += y[i] * y[i];
+                    n++;
+                }
+            }
+
+            if (n === 0) return { r: NaN, n: 0 };
+
+            const numerator = (n * sumXY) - (sumX * sumY);
+            const denominator = Math.sqrt(((n * sumX2) - (sumX * sumX)) * ((n * sumY2) - (sumY * sumY)));
+
+            if (denominator === 0) return { r: 0, n: n };
+            return { r: numerator / denominator, n: n };
+        }
+
+        // Main execution function
+        function calculateCorrelation() {
+            if (!globalExcelData || globalExcelData.length < 2) return;
+
+            const headers = globalExcelData[0];
+            const dataRows = globalExcelData.slice(1);
+            let numericColsInfo = [];
+
+            for (let colIndex = 0; colIndex < headers.length; colIndex++) {
+                let isNumeric = false;
+                let colData = [];
+                
+                for (let r = 0; r < dataRows.length; r++) {
+                    let val = dataRows[r][colIndex];
+                    let parsedVal = parseFloat(val);
+                    colData.push(parsedVal);
+                    if (val !== undefined && val !== null && val !== "" && !isNaN(parsedVal)) isNumeric = true;
+                }
+
+                if (isNumeric) {
+                    numericColsInfo.push({
+                        index: colIndex,
+                        name: headers[colIndex] || `Column ${colIndex + 1}`,
+                        data: colData
+                    });
+                }
+            }
+
+            if (numericColsInfo.length < 2) {
+                alert(translations[currentLang].alertCols);
+                return;
+            }
+
+            const table = document.getElementById('matrixTable');
+            table.innerHTML = '';
+
+            // 1. Create Header Row
+            let thead = document.createElement('thead');
+            let headerRow = document.createElement('tr');
+            
+            let thEmpty = document.createElement('th');
+            thEmpty.className = 'sticky-col p-4 border border-blue-200 bg-blue-50';
+            headerRow.appendChild(thEmpty);
+
+            numericColsInfo.forEach(col => {
+                let th = document.createElement('th');
+                th.textContent = col.name;
+                th.className = 'p-4 border border-blue-200 bg-blue-50 font-semibold text-blue-900 min-w-[120px] shadow-sm';
+                headerRow.appendChild(th);
+            });
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+
+            // 2. Create Body Rows (The Matrix)
+            let tbody = document.createElement('tbody');
+            
+            for (let i = 0; i < numericColsInfo.length; i++) {
+                let row = document.createElement('tr');
+                
+                let thRow = document.createElement('th');
+                thRow.textContent = numericColsInfo[i].name;
+                thRow.className = 'sticky-col p-4 border border-blue-200 bg-blue-50 font-semibold text-blue-900 shadow-sm';
+                row.appendChild(thRow);
+
+                for (let j = 0; j < numericColsInfo.length; j++) {
+                    let td = document.createElement('td');
+                    td.className = 'p-4 border border-blue-200 text-lg font-light transition-colors duration-200 hover:brightness-95';
+                    
+                    let correlation;
+                    let nPairs = 0;
+                    let pValue = 1;
+
+                    if (i === j) {
+                        correlation = 1.000;
+                    } else {
+                        const result = calculatePearson(numericColsInfo[i].data, numericColsInfo[j].data);
+                        correlation = result.r;
+                        nPairs = result.n;
+
+                        if (!isNaN(correlation) && nPairs > 2) {
+                            pValue = calculatePValue(correlation, nPairs);
+                        }
+                    }
+
+                    if (isNaN(correlation)) {
+                        td.textContent = "N/A";
+                        td.style.backgroundColor = "#f3f4f6"; // gray-100
+                    } else {
+                        let cellText = correlation.toFixed(3);
+                        let asterisks = "";
+                        
+                        // Assign asterisks
+                        if (i !== j) {
+                            if (pValue <= 0.01) asterisks = "**";
+                            else if (pValue <= 0.05) asterisks = "*";
+                        }
+
+                        // Make asterisks bold and stand out directly beside the number
+                        if (asterisks) {
+                            td.innerHTML = `<span dir="ltr">${cellText}<strong class="text-xl ml-1 text-gray-900 drop-shadow-sm font-bold">${asterisks}</strong></span>`;
+                        } else {
+                            td.textContent = cellText;
+                        }
+                        
+                        // Apply colorful styling based on value
+                        if (correlation === 1) {
+                            td.style.backgroundColor = "rgba(34, 197, 94, 0.8)";
+                            td.style.color = "white";
+                            td.style.fontWeight = "bold";
+                        } else if (correlation > 0) {
+                            td.style.backgroundColor = `rgba(34, 197, 94, ${correlation * 0.8})`; 
+                            if (correlation > 0.6) td.style.color = "white";
+                        } else if (correlation < 0) {
+                            td.style.backgroundColor = `rgba(239, 68, 68, ${Math.abs(correlation) * 0.8})`;
+                            if (correlation < -0.6) td.style.color = "white";
+                        }
+                    }
+                    
+                    row.appendChild(td);
+                }
+                tbody.appendChild(row);
+            }
+            
+            table.appendChild(tbody);
+            
+            document.getElementById('resultsArea').classList.remove('hidden');
+            document.getElementById('resultsArea').classList.add('flex');
+            document.getElementById('resultsArea').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // Reset the application
+        function clearData() {
+            document.getElementById('fileInput').value = '';
+            document.getElementById('fileStatus').classList.add('hidden');
+            document.getElementById('fileName').textContent = '';
+            
+            let calcBtn = document.getElementById('calcBtn');
+            calcBtn.disabled = true;
+            calcBtn.textContent = translations[currentLang].btnCalc;
+            
+            document.getElementById('resultsArea').classList.add('hidden');
+            document.getElementById('resultsArea').classList.remove('flex');
+            document.getElementById('matrixTable').innerHTML = '';
+            
+            globalExcelData = [];
+        }
+
+        // Copy Table to Clipboard with Formatting
+        function copyTable(btnElement) {
+            const table = document.getElementById('matrixTable');
+            const textAlign = currentLang === 'ar' ? 'right' : 'left';
+            
+            let rawSig01 = translations[currentLang].sig01.replace(/\*\*\s*/g, '').trim();
+            let rawSig05 = translations[currentLang].sig05.replace(/\*\s*/g, '').trim();
+
+            const tfoot = document.createElement('tfoot');
+            tfoot.innerHTML = `
+                <tr><td colspan="100" style="text-align: ${textAlign}; padding-top: 20px; border: none; font-weight: normal;"><strong dir="ltr">**</strong> ${rawSig01}</td></tr>
+                <tr><td colspan="100" style="text-align: ${textAlign}; border: none; font-weight: normal;"><strong dir="ltr">*</strong> ${rawSig05}</td></tr>
+            `;
+            table.appendChild(tfoot);
+
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(table);
+            selection.removeAllRanges();
+            selection.addRange(range);
+
+            try {
+                document.execCommand('copy');
+                const originalText = translations[currentLang].btnCopy;
+                btnElement.innerText = translations[currentLang].btnCopied;
+                btnElement.classList.add('bg-green-500', 'hover:bg-green-600');
+                btnElement.classList.remove('bg-purple-500', 'hover:bg-purple-600');
+                
+                setTimeout(() => {
+                    btnElement.innerText = originalText;
+                    btnElement.classList.remove('bg-green-500', 'hover:bg-green-600');
+                    btnElement.classList.add('bg-purple-500', 'hover:bg-purple-600');
+                }, 2000);
+            } catch (err) {
+                console.error('Unable to copy', err);
+            }
+            
+            table.removeChild(tfoot);
+            selection.removeAllRanges();
+        }
+
+        // Export Table to Excel
+        function exportToExcel(btnElement) {
+            const table = document.getElementById('matrixTable');
+            const wb = XLSX.utils.table_to_book(table, {sheet: translations[currentLang].resTitle});
+            
+            const ws = wb.Sheets[translations[currentLang].resTitle];
+            XLSX.utils.sheet_add_aoa(ws, [
+                [], 
+                [translations[currentLang].sig01],
+                [translations[currentLang].sig05]
+            ], { origin: -1 }); 
+            
+            XLSX.writeFile(wb, 'Correlation_Matrix.xlsx');
+            
+            const originalText = translations[currentLang].btnExport;
+            btnElement.innerText = translations[currentLang].btnExported;
+            setTimeout(() => {
+                btnElement.innerText = originalText;
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
